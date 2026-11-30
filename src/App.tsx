@@ -31,6 +31,7 @@ import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ScheduleCard } from './components/ScheduleCard';
 import { ExcelUploadPanel } from './components/ExcelUploadPanel';
 import { GasLineBotPanel } from './components/GasLineBotPanel';
+import { ProgramHubSection } from './components/ProgramHubSection';
 import { Toast, ToastState } from './components/Toast';
 
 type ActiveTab = 'dashboard' | 'upload' | 'gas';
@@ -327,7 +328,7 @@ export default function App() {
             onClick={() => setActiveTab('dashboard')}
             className="text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Order Management
+            ศูนย์รวมโปรแกรมงานช่าง
           </button>
 
           {/* Zone 2: Concise single-line navigation links */}
@@ -344,7 +345,7 @@ export default function App() {
                   : 'hover:text-slate-900'
               }`}
             >
-              ตารางงานหลัก
+              หน้าหลัก
             </button>
             <button
               type="button"
@@ -411,7 +412,7 @@ export default function App() {
                 : 'text-slate-600'
             }`}
           >
-            ตารางงานหลัก
+            หน้าหลัก
           </button>
           <button
             type="button"
@@ -440,36 +441,46 @@ export default function App() {
 
       {/* Main Content Viewport */}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-        {/* Page Heading + Clean Unboxed Metadata */}
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
+        {/* Page Heading for secondary tabs */}
+        {activeTab !== 'dashboard' && (
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl text-balance">
               <CalendarDays className="h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
               <span>
-                {activeTab === 'dashboard' && 'ตารางวันทำงาน ทีม Order Management'}
                 {activeTab === 'upload' && 'อัปโหลดและอัปเดตตารางงาน (.xlsx)'}
                 {activeTab === 'gas' && 'Google Apps Script & บอทแจ้งเตือน LINE'}
               </span>
             </h1>
           </div>
+        )}
 
-          {activeTab === 'dashboard' && (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab('upload')}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap cursor-pointer"
-              >
-                <Upload className="h-4 w-4 text-slate-500" />
-                <span>อัปโหลด .xlsx</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* DASHBOARD VIEW */}
+        {/* MAIN VIEW: Top = ศูนย์รวมโปรแกรมงานช่าง | Bottom = ตารางวันทำงาน ทีม Order Management */}
         {activeTab === 'dashboard' && (
-          <div className="space-y-8">
+          <div className="space-y-12">
+            {/* TOP SECTION: ศูนย์รวมโปรแกรมงานช่าง */}
+            <ProgramHubSection />
+
+            {/* BOTTOM SECTION: ตารางวันทำงาน ทีม Order Management */}
+            <div className="space-y-8 border-t border-slate-200 pt-10">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <h2 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl text-balance">
+                    <CalendarDays className="h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
+                    <span>ตารางวันทำงาน ทีม Order Management</span>
+                  </h2>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('upload')}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+                  >
+                    <Upload className="h-4 w-4 text-slate-500" />
+                    <span>อัปโหลด .xlsx</span>
+                  </button>
+                </div>
+              </div>
             {/* API Error Banner (only shown if public sheet fetch fails) */}
             {loadError && (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-900">
@@ -598,6 +609,7 @@ export default function App() {
                 </div>
               )}
             </div>
+            </div>
           </div>
         )}
 
@@ -629,7 +641,7 @@ export default function App() {
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 text-xs text-slate-500 sm:px-6">
-          <span>Order Management Work Schedule System</span>
+          <span>ศูนย์รวมโปรแกรมงานช่าง · ทีม Order Management</span>
         </div>
       </footer>
 
