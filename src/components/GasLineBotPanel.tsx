@@ -113,7 +113,7 @@ export const GasLineBotPanel: React.FC<GasLineBotPanelProps> = ({
               {lineSampleText}
             </div>
             <div className="mt-2 text-right text-[11px] text-slate-500 tabular-nums">
-              Order Management Bot · 07:30
+              Order Management Bot · 15:50
             </div>
           </div>
         </section>
@@ -142,18 +142,18 @@ export const GasLineBotPanel: React.FC<GasLineBotPanelProps> = ({
             </li>
             <li className="py-3.5">
               <div className="font-semibold text-slate-900">
-                03. ตั้งค่า LINE Messaging API ใน Script Properties
+                03. เปิดสิทธิ์เข้ากลุ่มและตั้งค่า Messaging API ใน LINE
               </div>
               <p className="mt-1 text-slate-600 leading-relaxed">
-                ไปที่ <strong>Project Settings → Script Properties</strong> แล้วเพิ่มค่า <span className="font-mono text-xs">LINE_CHANNEL_ACCESS_TOKEN</span> และ <span className="font-mono text-xs">LINE_TARGET_ID</span> (Group ID หรือ User ID)
+                ใน LINE Official Account Manager ไปที่ <strong>ตั้งค่า → ตั้งค่าบัญชี → ฟีเจอร์แชท</strong> เปิด <strong>อนุญาตให้เข้าร่วมแชทกลุ่ม</strong> และเปิด <strong>Messaging API</strong> จากนั้นคัดลอก <span className="font-mono text-xs">Channel access token</span> จาก LINE Developers มาใส่ใน Apps Script (<strong>Project Settings → Script Properties</strong> ชื่อ <span className="font-mono text-xs">LINE_CHANNEL_ACCESS_TOKEN</span>)
               </p>
             </li>
             <li className="py-3.5">
               <div className="font-semibold text-slate-900">
-                04. เปิดใช้งานแจ้งเตือนรายวัน และ Deploy Web App
+                04. Deploy Web App, เชื่อม Webhook แล้วเชิญบอทเข้ากลุ่ม LINE
               </div>
               <p className="mt-1 text-slate-600 leading-relaxed">
-                รันฟังก์ชัน <span className="font-mono text-xs">setupDailyLineTriggers</span> 1 ครั้ง เพื่อให้บอทส่งตารางงานวันนี้เวลา 07:30 น. และพรุ่งนี้เวลา 18:00 น. จากนั้นกด <strong>Deploy → New deployment → Web app</strong>
+                กด <strong>Deploy → New deployment → Web app</strong> (ตั้ง <em>Execute as: Me</em>, <em>Who has access: Anyone</em>) นำ URL ไปวางใน <strong>Webhook URL</strong> ของ LINE Developers แล้วเปิด <strong>Use webhook</strong> จากนั้นเชิญบอทเข้ากลุ่ม LINE — ระบบจะบันทึก Group ID ให้อัตโนมัติ พร้อมพิมพ์ <strong>วันนี้</strong> / <strong>พรุ่งนี้</strong> ในกลุ่มได้ทันที และรัน <span className="font-mono text-xs">setupDailyLineTriggers</span> 1 ครั้งเพื่อให้ส่งตารางงานวันถัดไปอัตโนมัติทุกวัน เวลา 15:50 น.
               </p>
             </li>
           </ol>

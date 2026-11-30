@@ -42,19 +42,31 @@ function doGet() {
 }
 
 /**
- * รองรับการอัปโหลดไฟล์ Excel (.xlsx) แบบไม่ต้องล็อกอินจากหน้าเว็บหลัก
+ * รองรับทั้ง:
+ * 1) LINE Messaging API Webhook (บันทึก Group ID อัตโนมัติเมื่อเชิญบอทเข้ากลุ่ม + พิมพ์ "วันนี้" / "พรุ่งนี้" / "ตารางงาน")
+ * 2) การอัปโหลดไฟล์ Excel (.xlsx) แบบไม่ต้องล็อกอินจากหน้าเว็บหลัก
  * (Deploy เป็น Web App โดยตั้ง Execute as: Me และ Who has access: Anyone)
  */
 function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+
+    // 1. LINE Webhook Events (join group / message)
+    if (Array.isArray(body.events)) {
+      handleLineWebhookEvents_(body.events);
+      return ContentService.createTextOutput(JSON.stringify({ status: 'ok' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 2. Excel upload from Web App
     if (body.action === 'uploadExcelSheets') {
       const result = uploadExcelSheets(body.sheets || []);
       return ContentService.createTextOutput(JSON.stringify(result))
         .setMimeType(ContentService.MimeType.JSON);
     }
+
     return ContentService.createTextOutput(
-      JSON.stringify({ error: 'Unknown action' })
+      JSON.stringify({ status: 'ok' })
     ).setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return ContentService.createTextOutput(
@@ -173,7 +185,7 @@ function sendDailyTodayScheduleToLine() {
 }
 
 /**
- * บอทแจ้งเตือน LINE Messaging API — ส่งตารางงานวันพรุ่งนี้อัตโนมัติ (ตั้ง Trigger 18:00 น.)
+ * บอทแจ้งเตือน LINE Messaging API — ส่งตารางงานวันถัดไป (พรุ่งนี้) อัตโนมัติทุกวัน เวลา 15:50 น.
  */
 function sendDailyTomorrowScheduleToLine() {
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
@@ -187,34 +199,125 @@ function sendDailyTomorrowScheduleToLine() {
 }
 
 /**
+ * ตั้ง Trigger แบบระบุเวลาเป๊ะ 15:50 น. (Asia/Bangkok) สำหรับส่งตารางงานวันถัดไป
+ */
+function scheduleDaily1550Trigger() {
+  const existing = ScriptApp.getProjectTriggers();
+  existing.forEach(function (t) {
+    if (t.getHandlerFunction() === 'sendDailyTomorrowScheduleToLine') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+
+  const now = new Date();
+  const todayBangkokIso = Utilities.formatDate(now, 'Asia/Bangkok', 'yyyy-MM-dd');
+  let target = new Date(todayBangkokIso + 'T15:50:00+07:00');
+
+  if (target.getTime() <= now.getTime() + 60 * 1000) {
+    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const tomorrowBangkokIso = Utilities.formatDate(tomorrow, 'Asia/Bangkok', 'yyyy-MM-dd');
+    target = new Date(tomorrowBangkokIso + 'T15:50:00+07:00');
+  }
+
+  ScriptApp.newTrigger('sendDailyTomorrowScheduleToLine')
+    .timeBased()
+    .at(target)
+    .create();
+
+  Logger.log('ตั้งเวลาส่งตารางงานวันถัดไปเรียบร้อย: ' + Utilities.formatDate(target, 'Asia/Bangkok', 'dd/MM/yyyy HH:mm'));
+}
+
+/**
  * สร้าง Time-driven Triggers รายวันให้อัตโนมัติ (รันฟังก์ชันนี้ 1 ครั้ง)
+ * แจ้งเตือนตารางงานวันถัดไปทุกวัน เวลา 15:50 น. (Asia/Bangkok)
  */
 function setupDailyLineTriggers() {
   const existing = ScriptApp.getProjectTriggers();
   existing.forEach(function (t) {
     const fn = t.getHandlerFunction();
-    if (fn === 'sendDailyTodayScheduleToLine' || fn === 'sendDailyTomorrowScheduleToLine') {
+    if (
+      fn === 'sendDailyTodayScheduleToLine' ||
+      fn === 'sendDailyTomorrowScheduleToLine' ||
+      fn === 'scheduleDaily1550Trigger'
+    ) {
       ScriptApp.deleteTrigger(t);
     }
   });
 
-  // แจ้งเตือนตารางงานวันนี้ เวลา 07:30 น.
-  ScriptApp.newTrigger('sendDailyTodayScheduleToLine')
+  // รันทุกวันช่วง 14:00 น. เพื่อสร้างรอบส่งเป๊ะเวลา 15:50 น. ของวันนั้น
+  ScriptApp.newTrigger('scheduleDaily1550Trigger')
     .timeBased()
     .everyDays(1)
-    .atHour(7)
-    .nearMinute(30)
+    .atHour(14)
     .inTimezone('Asia/Bangkok')
     .create();
 
-  // แจ้งเตือนตารางงานพรุ่งนี้ เวลา 18:00 น.
-  ScriptApp.newTrigger('sendDailyTomorrowScheduleToLine')
-    .timeBased()
-    .everyDays(1)
-    .atHour(18)
-    .nearMinute(0)
-    .inTimezone('Asia/Bangkok')
-    .create();
+  // ตั้งรอบส่ง 15:50 น. รอบแรกทันที
+  scheduleDaily1550Trigger();
+}
+
+function handleLineWebhookEvents_(events) {
+  const props = PropertiesService.getScriptProperties();
+
+  events.forEach(function (ev) {
+    const source = ev && ev.source ? ev.source : {};
+    const targetId = source.groupId || source.roomId || source.userId || '';
+
+    // บันทึก Group ID อัตโนมัติทันทีที่เชิญบอทเข้ากลุ่มหรือมีข้อความในกลุ่ม
+    if (source.groupId) {
+      props.setProperty('LINE_TARGET_ID', source.groupId);
+    } else if (!props.getProperty('LINE_TARGET_ID') && targetId) {
+      props.setProperty('LINE_TARGET_ID', targetId);
+    }
+
+    if (ev.type === 'join' && ev.replyToken) {
+      replyLineTextMessage_(
+        ev.replyToken,
+        '✅ เชื่อมต่อบอทตารางงาน Order Management กับกลุ่มนี้เรียบร้อยแล้ว!\\nพิมพ์ "วันนี้" หรือ "พรุ่งนี้" เพื่อเรียกดูตารางงานได้ตลอดเวลาครับ'
+      );
+      return;
+    }
+
+    if (ev.type === 'message' && ev.message && ev.message.type === 'text' && ev.replyToken) {
+      const text = String(ev.message.text || '').trim().toLowerCase();
+      if (text === 'วันนี้' || text === 'ตารางงาน' || text === 'ตารางงานวันนี้' || text === 'today') {
+        const todayIso = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
+        const schedule = getScheduleByIsoDate(todayIso);
+        replyLineTextMessage_(
+          ev.replyToken,
+          schedule.found ? schedule.lineMessage : ('ไม่พบตารางงานวันนี้ (' + (schedule.reason || '') + ')')
+        );
+      } else if (text === 'พรุ่งนี้' || text === 'ตารางงานพรุ่งนี้' || text === 'tomorrow') {
+        const tomorrowIso = Utilities.formatDate(new Date(Date.now() + 86400000), 'Asia/Bangkok', 'yyyy-MM-dd');
+        const schedule = getScheduleByIsoDate(tomorrowIso);
+        replyLineTextMessage_(
+          ev.replyToken,
+          schedule.found ? schedule.lineMessage : ('ไม่พบตารางงานพรุ่งนี้ (' + (schedule.reason || '') + ')')
+        );
+      } else if (text === 'groupid' || text === 'เช็คกลุ่ม') {
+        replyLineTextMessage_(
+          ev.replyToken,
+          '✅ บันทึก Group ID ของกลุ่มนี้เรียบร้อยแล้ว\\nID: ' + (source.groupId || targetId)
+        );
+      }
+    }
+  });
+}
+
+function replyLineTextMessage_(replyToken, messageText) {
+  const token = PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ACCESS_TOKEN');
+  if (!token || !replyToken) return;
+
+  UrlFetchApp.fetch('https://api.line.me/v2/bot/message/reply', {
+    method: 'post',
+    contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + token },
+    payload: JSON.stringify({
+      replyToken: replyToken,
+      messages: [{ type: 'text', text: messageText }]
+    }),
+    muteHttpExceptions: true
+  });
 }
 
 function pushLineTextMessage_(messageText) {
@@ -223,7 +326,7 @@ function pushLineTextMessage_(messageText) {
   const targetId = props.getProperty('LINE_TARGET_ID');
 
   if (!token || !targetId) {
-    throw new Error('กรุณาตั้งค่า LINE_CHANNEL_ACCESS_TOKEN และ LINE_TARGET_ID ใน Script Properties');
+    throw new Error('กรุณาตั้งค่า LINE_CHANNEL_ACCESS_TOKEN ใน Script Properties และเชิญบอทเข้ากลุ่ม LINE เพื่อบันทึก Group ID อัตโนมัติ');
   }
 
   const res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
@@ -327,11 +430,11 @@ function isSummaryRow_(rawColB) {
   const l = s.toLowerCase();
   const skips = [
     'man per day', 'man/day', 'เช้า', 'สาย', 'หยุด', 'ลา',
-    '3+, โยกงาน เช้า', '3+, โยกงาน สาย', 'โทร confirm',
-    'รวม', 'สรุป', 'total', 'summary', 'ชื่อพนักงาน', 'พนักงาน'
+    '3+, โยกงาน เช้า', '3+, โยกงาน สาย', '3+ เช้า', '3+ สาย', 'โทร confirm',
+    'group', 'day', 'รวม', 'สรุป', 'total', 'summary', 'ชื่อพนักงาน', 'พนักงาน'
   ];
   if (skips.indexOf(l) !== -1) return true;
-  return l.indexOf('man per day') !== -1 || l.indexOf('โยกงาน') !== -1 || l.indexOf('confirm') !== -1 || l.indexOf('3+,') !== -1;
+  return l.indexOf('man per day') !== -1 || l.indexOf('โยกงาน') !== -1 || l.indexOf('confirm') !== -1 || l.indexOf('3+,') !== -1 || l.indexOf('3+ ') !== -1;
 }
 
 function classifyShift_(rawVal) {
@@ -373,7 +476,7 @@ function parseScheduleFromValues_(rows, targetDay, displayDate, sheetName) {
     if (colA) {
       const detected = detectTeamKey_(colA);
       if (detected) currentTeam = detected;
-      else if (colA.toLowerCase().indexOf('man per day') !== -1 || colA.indexOf('สรุป') !== -1) {
+      else if (colA.toLowerCase() === 'group' || colA.toLowerCase().indexOf('man per day') !== -1 || colA.indexOf('สรุป') !== -1) {
         currentTeam = null;
         continue;
       }
