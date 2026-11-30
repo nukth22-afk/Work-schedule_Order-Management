@@ -1,0 +1,8 @@
+{
+  "name": "Order Management Schedule & LINE Bot",
+  "description": "ระบบจัดการและแสดงตารางวันทำงานทีม Order Management เชื่อมต่อ Google Sheets รองรับการอัปโหลดไฟล์ Excel (.xlsx) คัดลอกข้อความส่งเข้า LINE และโค้ด Google Apps Script พร้อมบอทแจ้งเตือน LINE",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
