@@ -25,6 +25,7 @@ import {
 } from './lib/scheduleParser';
 import { googleSignIn, initAuth, logout } from './lib/googleAuth';
 import { fetchSchedulesForDates } from './lib/googleSheetsApi';
+import { fetchSchedulesDirectFromBrowser } from './lib/publicSheetClient';
 import { GoogleSignInButton } from './components/GoogleSignInButton';
 import { ScheduleCard } from './components/ScheduleCard';
 import { ExcelUploadPanel } from './components/ExcelUploadPanel';
@@ -101,19 +102,38 @@ export default function App() {
     []
   );
 
-  // Zero-login automatic fetch from public Google Sheet via backend proxy
+  // Zero-login automatic fetch: tries backend /api/schedules first, falls back to direct browser GViz JSONP (for GitHub Pages / static hosts)
   const loadPublicSchedules = useCallback(
     async (dates: string[], forceRefresh = false): Promise<PublicSchedulesResponse> => {
       const qs = new URLSearchParams({
         dates: dates.join(','),
         ...(forceRefresh ? { refresh: '1' } : {}),
       });
-      const res = await fetch(`/api/schedules?${qs.toString()}`);
-      const data = (await res.json()) as PublicSchedulesResponse;
-      if (!res.ok || data.error) {
-        throw new Error(data.error || 'ไม่สามารถโหลดข้อมูลจาก Google Sheet ได้');
+
+      try {
+        const res = await fetch(`./api/schedules?${qs.toString()}`);
+        const contentType = res.headers.get('content-type') || '';
+        if (res.ok && contentType.includes('application/json')) {
+          const data = (await res.json()) as PublicSchedulesResponse;
+          if (!data.error) {
+            return data;
+          }
+        }
+      } catch {
+        // Static hosting (e.g. GitHub Pages) has no /api server — fall back to direct browser GViz JSONP
       }
-      return data;
+
+      const schedules = await fetchSchedulesDirectFromBrowser(
+        dates,
+        forceRefresh,
+        DEFAULT_SPREADSHEET_ID
+      );
+      return {
+        spreadsheetId: DEFAULT_SPREADSHEET_ID,
+        sheets: [],
+        schedules,
+        fetchedAt: Date.now(),
+      };
     },
     []
   );

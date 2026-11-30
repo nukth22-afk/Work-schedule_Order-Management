@@ -1,17 +1,29 @@
-import { initializeApp, getApps } from 'firebase/app';
+import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import {
   getAuth,
   signInWithPopup,
   GoogleAuthProvider,
   onAuthStateChanged,
+  Auth,
   User,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+let authInstance: Auth | null = null;
+
+function getSafeAuth(): Auth | null {
+  if (authInstance) return authInstance;
+  try {
+    const app: FirebaseApp =
+      getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+    authInstance = getAuth(app);
+    return authInstance;
+  } catch {
+    return null;
+  }
+}
 
 const createGoogleProvider = () => {
   const provider = new GoogleAuthProvider();
@@ -34,7 +46,7 @@ async function hasSheetsScope(accessToken: string): Promise<boolean> {
         accessToken
       )}`
     );
-    if (!res.ok) return true; // If tokeninfo check fails transiently, let Sheets API validate
+    if (!res.ok) return true;
     const info = (await res.json()) as { scope?: string };
     const granted = (info.scope ?? '').split(/\s+/);
     return granted.includes('https://www.googleapis.com/auth/spreadsheets');
@@ -47,6 +59,11 @@ export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) => {
+  const auth = getSafeAuth();
+  if (!auth) {
+    onAuthFailure?.();
+    return () => {};
+  }
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
@@ -66,6 +83,11 @@ export const googleSignIn = async (): Promise<{
   user: User;
   accessToken: string;
 } | null> => {
+  const auth = getSafeAuth();
+  if (!auth) {
+    throw new Error('ระบบลงชื่อเข้าใช้ Google ไม่พร้อมใช้งานบนโดเมนนี้ กรุณาใช้โหมด Apps Script แทน');
+  }
+
   try {
     isSigningIn = true;
     const provider = createGoogleProvider();
@@ -94,6 +116,9 @@ export const googleSignIn = async (): Promise<{
 export const getAccessToken = (): string | null => cachedAccessToken;
 
 export const logout = async (): Promise<void> => {
-  await auth.signOut();
+  const auth = getSafeAuth();
+  if (auth) {
+    await auth.signOut();
+  }
   cachedAccessToken = null;
 };

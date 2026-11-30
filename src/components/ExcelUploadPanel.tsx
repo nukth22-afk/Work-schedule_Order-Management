@@ -70,38 +70,67 @@ export const ExcelUploadPanel: React.FC<ExcelUploadPanelProps> = ({
   });
 
   useEffect(() => {
-    fetch('/api/gas/config')
-      .then((res) => (res.ok ? res.json() : null))
+    const savedLocal = window.localStorage.getItem('om_gas_webapp_url');
+    if (savedLocal) {
+      setGasUrl(savedLocal);
+    }
+    fetch('./api/gas/config')
+      .then((res) => {
+        const ct = res.headers.get('content-type') || '';
+        return res.ok && ct.includes('application/json') ? res.json() : null;
+      })
       .then((data: { gasWebAppUrl?: string } | null) => {
         if (data?.gasWebAppUrl) {
           setGasUrl(data.gasWebAppUrl);
+          window.localStorage.setItem('om_gas_webapp_url', data.gasWebAppUrl);
         }
       })
       .catch(() => {
-        // ignore transient fetch errors
+        // Static host: localStorage value is used automatically
       });
   }, []);
 
   const handleSaveGasUrl = async () => {
+    const trimmed = gasUrl.trim();
+    if (trimmed && !trimmed.startsWith('https://script.google.com/macros/s/')) {
+      onToast(
+        'URL ของ Google Apps Script Web App ต้องขึ้นต้นด้วย https://script.google.com/macros/s/',
+        'error'
+      );
+      return;
+    }
+
     setSavingGasUrl(true);
     try {
-      const res = await fetch('/api/gas/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gasWebAppUrl: gasUrl.trim() }),
-      });
-      const data = (await res.json()) as { error?: string; configured?: boolean };
-      if (!res.ok) {
-        onToast(data.error || 'ไม่สามารถบันทึก URL ได้', 'error');
-        return;
+      if (trimmed) {
+        window.localStorage.setItem('om_gas_webapp_url', trimmed);
+      } else {
+        window.localStorage.removeItem('om_gas_webapp_url');
       }
+
+      try {
+        const res = await fetch('./api/gas/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gasWebAppUrl: trimmed }),
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (ct.includes('application/json')) {
+          const data = (await res.json()) as { error?: string };
+          if (!res.ok) {
+            onToast(data.error || 'ไม่สามารถบันทึก URL ได้', 'error');
+            return;
+          }
+        }
+      } catch {
+        // Static host fallback: already saved in localStorage
+      }
+
       onToast(
-        data.configured
+        trimmed
           ? 'บันทึก Apps Script Web App URL เรียบร้อยแล้ว'
           : 'ล้าง Apps Script Web App URL แล้ว'
       );
-    } catch {
-      onToast('ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', 'error');
     } finally {
       setSavingGasUrl(false);
     }
@@ -199,26 +228,65 @@ export const ExcelUploadPanel: React.FC<ExcelUploadPanelProps> = ({
           status: 'uploading',
         });
 
-        const res = await fetch('/api/gas/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            gasWebAppUrl: gasUrl.trim(),
-            sheets: planToRun.map((item) => ({
-              name: item.targetTitle,
-              rows: item.sheet.rows,
-            })),
-          }),
-        });
+        const payloadSheets = planToRun.map((item) => ({
+          name: item.targetTitle,
+          rows: item.sheet.rows,
+        }));
 
-        const data = (await res.json()) as {
+        interface GasUploadResponse {
           error?: string;
           updatedCount?: number;
           updatedSheets?: string[];
-        };
+        }
 
-        if (!res.ok || data.error) {
-          throw new Error(data.error || 'อัปเดตผ่าน Apps Script ไม่สำเร็จ');
+        let data: GasUploadResponse | null = null;
+
+        // Try backend proxy first (AI Studio / Node server), then direct browser POST (GitHub Pages)
+        try {
+          const proxyRes = await fetch('./api/gas/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              gasWebAppUrl: gasUrl.trim(),
+              sheets: payloadSheets,
+            }),
+          });
+          const ct = proxyRes.headers.get('content-type') || '';
+          if (ct.includes('application/json')) {
+            const parsed = (await proxyRes.json()) as GasUploadResponse;
+            if (!proxyRes.ok || parsed.error) {
+              throw new Error(parsed.error || 'อัปเดตผ่าน Apps Script ไม่สำเร็จ');
+            }
+            data = parsed;
+          }
+        } catch (proxyErr) {
+          if (proxyErr instanceof Error && proxyErr.message.includes('Apps Script')) {
+            throw proxyErr;
+          }
+        }
+
+        if (!data) {
+          const directRes = await fetch(gasUrl.trim(), {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'uploadExcelSheets',
+              sheets: payloadSheets,
+            }),
+          });
+          const text = await directRes.text();
+          let parsed: GasUploadResponse;
+          try {
+            parsed = JSON.parse(text) as GasUploadResponse;
+          } catch {
+            throw new Error(
+              'Apps Script ไม่ได้ส่งผลลัพธ์เป็น JSON กรุณาตรวจสอบการ Deploy ด้วยสิทธิ์ "Who has access: Anyone"'
+            );
+          }
+          if (!directRes.ok || parsed.error) {
+            throw new Error(parsed.error || 'อัปเดตผ่าน Apps Script ไม่สำเร็จ');
+          }
+          data = parsed;
         }
 
         const overwritten = planToRun.filter((p) => p.action === 'overwrite').length;
