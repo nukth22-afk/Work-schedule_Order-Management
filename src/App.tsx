@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  CalendarDays,
   CalendarSearch,
   ChevronLeft,
   ChevronRight,
@@ -442,10 +443,13 @@ export default function App() {
         {/* Page Heading + Clean Unboxed Metadata */}
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl text-balance">
-              {activeTab === 'dashboard' && 'ตารางวันทำงาน ทีม Order Management'}
-              {activeTab === 'upload' && 'อัปโหลดและอัปเดตตารางงาน (.xlsx)'}
-              {activeTab === 'gas' && 'Google Apps Script & บอทแจ้งเตือน LINE'}
+            <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl text-balance">
+              <CalendarDays className="h-7 w-7 shrink-0 text-emerald-600" aria-hidden="true" />
+              <span>
+                {activeTab === 'dashboard' && 'ตารางวันทำงาน ทีม Order Management'}
+                {activeTab === 'upload' && 'อัปโหลดและอัปเดตตารางงาน (.xlsx)'}
+                {activeTab === 'gas' && 'Google Apps Script & บอทแจ้งเตือน LINE'}
+              </span>
             </h1>
           </div>
 
